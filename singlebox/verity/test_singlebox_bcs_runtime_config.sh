@@ -198,33 +198,26 @@ test_agent_card_template_is_configured() {
     unset SINGLEBOX_AGENT_CARD_RPC_URL
     prepare_bcs_runtime_config
 
-    local config_file
+    local config_file template="${BCS_CONFIG_DIR}/agent-card-template-local.toml"
     for config_file in "${BCS_CONFIG_DIR}/bcs-config.toml" "${BCS_CONFIG_DIR}/bcs-config-local.toml"; do
-        assert_contains "$config_file" '[agent_card_template]'
-        assert_contains "$config_file" 'pre_rpc_url = "http://127.0.0.1:21000/a2a/rpc"'
-        assert_contains "$config_file" 'production_rpc_url = "http://127.0.0.1:21000/a2a/rpc"'
-        [ "$(grep -c '^\[agent_card_template\]' "$config_file")" = "1" ] || \
-            fail "${config_file} must carry exactly one [agent_card_template]"
+        assert_not_contains "$config_file" '[agent_card_template]'
     done
+    assert_contains "$template" 'bcn_url = "http://127.0.0.1:21000/a2a/agents/{bot_id}"'
+    assert_contains "$template" 'baas_url = "http://127.0.0.1:21000/a2a/rpc"'
 
     reset_case "agent-card-template-override"
     export SINGLEBOX_AGENT_CARD_RPC_URL="https://card.example.test/a2a/rpc"
     prepare_bcs_runtime_config
-    assert_contains "${BCS_CONFIG_DIR}/bcs-config.toml" 'production_rpc_url = "https://card.example.test/a2a/rpc"'
-    assert_contains "${BCS_CONFIG_DIR}/bcs-config-local.toml" 'pre_rpc_url = "https://card.example.test/a2a/rpc"'
+    assert_contains "${BCS_CONFIG_DIR}/agent-card-template-local.toml" 'baas_url = "https://card.example.test/a2a/rpc"'
     unset SINGLEBOX_AGENT_CARD_RPC_URL
 
-    # A template that already configures the section keeps its own values.
     reset_case "agent-card-template-kept"
-    printf '\n[agent_card_template]\npre_rpc_url = "https://pre.example.test/rpc"\nproduction_rpc_url = "https://prod.example.test/rpc"\n' \
-        >> "${BCS_DIR}/configs/bcs-config-local.toml"
+    export BCS_SERVER_ENV=dev
+    printf 'bcn_url = "https://runtime.example.test/agents/{bot_id}"\nbaas_url = "https://card.example.test/rpc"\n' \
+        > "${BCS_DIR}/configs/agent-card-template-dev.toml"
     prepare_bcs_runtime_config
-    for config_file in "${BCS_CONFIG_DIR}/bcs-config.toml" "${BCS_CONFIG_DIR}/bcs-config-local.toml"; do
-        assert_contains "$config_file" 'production_rpc_url = "https://prod.example.test/rpc"'
-        assert_not_contains "$config_file" '/a2a/rpc'
-        [ "$(grep -c '^\[agent_card_template\]' "$config_file")" = "1" ] || \
-            fail "${config_file} must not duplicate [agent_card_template]"
-    done
+    cmp "${BCS_DIR}/configs/agent-card-template-dev.toml" "${BCS_CONFIG_DIR}/agent-card-template-dev.toml"
+    [ ! -e "${BCS_CONFIG_DIR}/agent-card-template-local.toml" ] || fail "unexpected local template"
 }
 
 test_local_llm_stays_disabled_without_env_config
